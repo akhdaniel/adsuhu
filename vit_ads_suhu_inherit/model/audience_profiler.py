@@ -197,14 +197,12 @@ class audience_profiler(models.Model):
 
         if not self.gpt_prompt_id:
             raise UserError('Market Mapper GPT empty')
-        if not self.gpt_model_id:
-            raise UserError('GPT model empty')
 
 
         openai_api_key = self.env["ir.config_parameter"].sudo().get_param("deepseek_api_key")
         openai_base_url = self.env["ir.config_parameter"].sudo().get_param("deepseek_base_url", None)
 
-        model = self.gpt_model_id.name
+        model = self.env["ir.config_parameter"].sudo().get_param("deepseek_model", "cc/claude-haiku-5-5")
 
         user_prompt = self.gpt_prompt_id.user_prompt
         user_prompt += f"{self.input}\n"
