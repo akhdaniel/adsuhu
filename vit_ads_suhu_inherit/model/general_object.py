@@ -211,6 +211,50 @@ class general_object(models.Model):
             i += 1
         return "".join(result)
     
+    def _try_parse_json(self, text):
+        """Try the raw text, the cleaned text, then the outermost {...} block."""
+        text = text or ""
+        candidates = [text, self.clean_md(text)]
+        for cand in list(candidates):
+            start, end = cand.find("{"), cand.rfind("}")
+            if start != -1 and end > start:
+                candidates.append(cand[start:end + 1])
+        last_err = None
+        for cand in candidates:
+            try:
+                return json.loads(cand), None
+            except (json.JSONDecodeError, TypeError) as e:
+                last_err = e
+        return None, last_err
+
+    def parse_ai_json(self, text, llm_kwargs=None):
+        """
+        Parse JSON returned by an LLM. If local cleanup fails and llm_kwargs
+        (openai_api_key, openai_base_url, model) is given, ask the model once
+        to repair the JSON before giving up.
+        """
+        data, err = self._try_parse_json(text)
+        if data is not None:
+            return data
+        _logger.warning("AI JSON parse failed (%s), raw output:\n%s", err, text)
+        if llm_kwargs:
+            from .libs.openai_lib import generate_content
+            repaired = generate_content(
+                system_prompt=(
+                    "You repair malformed JSON. Return ONLY the corrected, valid JSON "
+                    "with the same structure and content. Escape or remove any double "
+                    "quotes inside string values. No commentary, no code fences."
+                ),
+                user_prompt="{context}",
+                context=text,
+                **llm_kwargs,
+            )
+            data, err = self._try_parse_json(repaired)
+            if data is not None:
+                return data
+            _logger.error("AI JSON repair failed (%s), repaired output:\n%s", err, repaired)
+        raise UserError(_("The AI returned invalid JSON (%s). Please try again.") % err)
+
     def wrap_md(self, text):
         return json.dumps(text, indent=3) 
     

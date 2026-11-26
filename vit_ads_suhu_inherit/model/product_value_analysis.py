@@ -359,12 +359,13 @@ class product_value_analysis(models.Model):
                                 user_prompt=user_prompt, 
                                 context=context, 
                                 question=question, 
-                                additional_command=additional_command)    
-        response = self.clean_md(response)
-        # _logger.info(response)
-
-        response = json.loads(response)
-        if not 'description' in response:
+                                additional_command=additional_command)
+        response = self.parse_ai_json(response, llm_kwargs={
+            "openai_api_key": openai_api_key,
+            "openai_base_url": openai_base_url,
+            "model": model,
+        })
+        if not isinstance(response, dict) or 'description' not in response:
             raise UserError(f'Error from GPT: {response}')
         self.description = response.get('description','')
 
